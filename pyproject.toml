@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "exactwhen"
+version = "1.0.0"
+description = "Human schedule expressions, exact across DST, leap years and short months"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+
+[project.scripts]
+exactwhen = "exactwhen.cli:main"
+
+[tool.setuptools]
+packages = ["exactwhen"]
