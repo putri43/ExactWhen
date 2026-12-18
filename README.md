@@ -191,6 +191,15 @@ python3 -m unittest discover -s tests
   Kathmandu +05:45), engine vs minute-scanning oracle.
 - **CLI**: happy path + verify PASS, JSON shape, exit codes 2 and 3.
 
+Beyond the suite, `tools/fuzz_oracle.py` is a seeded differential fuzz
+harness: random schedules across 10 zones (including Lord Howe,
+Chatham, Kathmandu and Apia) with random policies, exceptions and
+counts, engine vs minute-scanning oracle. Run during development on
+19 Dec 2026: **400 cases × 120-day windows, seed 20261219, zero
+differences** (~5 minutes; `--cases 20 --days 45` is a quick smoke
+run). Any future difference prints the exact expression and start
+instant needed to reproduce it.
+
 Not handled, deliberately: cron syntax, free-form natural language
 beyond the grammar above, sub-second times, years outside 1970–2200,
 and leap seconds (civil time has none in `zoneinfo`).
