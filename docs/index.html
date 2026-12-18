@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ExactWhen — schedule expressions, exact across DST and leap years</title>
+<style>
+  body { font-family: ui-monospace, Menlo, Consolas, monospace; margin: 2rem auto;
+         max-width: 52rem; padding: 0 1rem; line-height: 1.55; color: #1a1a1a; }
+  h1 { font-size: 1.8rem; margin-bottom: .2rem; }
+  .lane { color: #555; margin-top: 0; }
+  pre { background: #111; color: #e8e8e8; padding: 1rem; overflow-x: auto;
+        border-radius: 6px; font-size: .85rem; }
+  code { background: #eee; padding: .1rem .3rem; border-radius: 3px; }
+  table { border-collapse: collapse; margin: 1rem 0; }
+  td, th { border: 1px solid #ccc; padding: .35rem .6rem; text-align: left;
+           font-size: .9rem; }
+  a { color: #0b5cad; }
+</style>
+</head>
+<body>
+<h1>ExactWhen</h1>
+<p class="lane">Code Olympics Winter Championship 2026 — Precision lane</p>
+<p>Human schedule expressions in, exact occurrence instants out — correct
+across DST gaps and overlaps, leap years, short months, and even a whole
+skipped calendar day. Python standard library only, zero dependencies.
+Every occurrence comes with a <em>why-trace</em>, and <code>--verify</code>
+re-derives the answer with a brute-force minute-scanning oracle.</p>
+
+<pre>$ python3 -m exactwhen "daily at 02:30 America/New_York gap=shift" \
+    --after 2026-03-07T00:00:00-05:00 -n 3 --verify --verify-days 10
+2026-03-07T02:30:00-05:00  (2026-03-07T07:30:00+00:00 UTC)
+2026-03-08T03:30:00-04:00  (2026-03-08T07:30:00+00:00 UTC)
+  why: 2026-03-08 02:30:00 does not exist in America/New_York (clocks
+       spring forward); gap=shift, moved forward by the gap
+2026-03-09T02:30:00-04:00  (2026-03-09T06:30:00+00:00 UTC)
+verify: PASS - engine and brute-force oracle agree on 10 occurrence(s)</pre>
+
+<h2>Never guess</h2>
+<p>A schedule must state its wall time and IANA zone; interval schedules
+must state an anchor date; every calendar trap has an explicit policy:</p>
+<table>
+<tr><th>Trap</th><th>Default</th><th>Alternatives</th></tr>
+<tr><td>DST gap</td><td><code>gap=skip</code></td>
+    <td><code>shift</code> (02:30 → 03:30), <code>end</code> (03:00)</td></tr>
+<tr><td>DST overlap</td><td><code>overlap=first</code></td>
+    <td><code>second</code>, <code>both</code></td></tr>
+<tr><td>Short month</td><td><code>short=skip</code></td>
+    <td><code>clamp</code> to last day</td></tr>
+<tr><td>Feb 29, non-leap year</td><td><code>leap=skip</code></td>
+    <td><code>feb28</code>, <code>mar1</code></td></tr>
+</table>
+
+<h2>Examples</h2>
+<pre>every weekday at 09:00 Asia/Makassar
+every 2 weeks on Mon,Thu at 18:30 Europe/Berlin starting 2026-12-21
+monthly on last Friday at 17:00 UTC
+yearly on Feb 29 at 12:00 UTC leap=feb28
+daily at 09:00 UTC except 2026-12-25,2026-12-26 for 10 times</pre>
+
+<h2>Run it</h2>
+<pre>git clone https://github.com/putri43/ExactWhen.git
+cd ExactWhen
+python3 -m exactwhen "every weekday at 09:00 Asia/Makassar" -n 5
+python3 -m unittest discover -s tests   # 54 tests, one command</pre>
+
+<p>Source, grammar, semantics and AI disclosure:
+<a href="https://github.com/putri43/ExactWhen">github.com/putri43/ExactWhen</a></p>
+</body>
+</html>
