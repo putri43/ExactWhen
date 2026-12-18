@@ -114,8 +114,13 @@ def _resolve(sched: Schedule, d: date):
                        f"gap to {instant.isoformat()}")
 
 
-def _candidate_dates(sched: Schedule, lower: date):
-    """Yield scheduled local dates >= lower, in order, period by period."""
+def _candidate_dates(sched: Schedule, lower: date, stop: date):
+    """Yield scheduled local dates in [lower, stop], period by period.
+
+    The stop bound matters: matches_date() filters out dates past
+    'until', so an unbounded generator would step forever (and
+    eventually overflow the calendar) without yielding.
+    """
     if sched.freq == "daily":
         d = lower
         if sched.interval > 1:
@@ -127,7 +132,7 @@ def _candidate_dates(sched: Schedule, lower: date):
                           // sched.interval) * sched.interval)
             else:
                 d = sched.starting
-        while True:
+        while d <= stop:
             if sched.matches_date(d):
                 yield d
             d += timedelta(days=sched.interval)
@@ -143,7 +148,7 @@ def _candidate_dates(sched: Schedule, lower: date):
                            // sched.interval) * sched.interval)
             elif weeks < 0:
                 monday = anchor
-        while True:
+        while monday <= stop:
             for weekday in sorted(sched.weekdays):
                 d = monday + timedelta(days=weekday)
                 if d >= lower and sched.matches_date(d):
@@ -162,7 +167,7 @@ def _candidate_dates(sched: Schedule, lower: date):
                 month = (month - 1) % 12 + 1
             elif diff < 0:
                 year, month = sched.starting.year, sched.starting.month
-        while True:
+        while (year, month) <= (stop.year, stop.month):
             day = sched._month_day_for(year, month)
             if day is not None:
                 d = date(year, month, day)
@@ -181,7 +186,7 @@ def _candidate_dates(sched: Schedule, lower: date):
                      // sched.interval) * sched.interval
             elif diff < 0:
                 year = sched.starting.year
-        while True:
+        while year <= stop.year:
             for month, day in _yearly_dates(sched, year):
                 d = date(year, month, day)
                 if d >= lower and sched.matches_date(d):
@@ -224,7 +229,8 @@ def _why(sched: Schedule, d: date, instant: datetime, note) -> str:
 
 def occurrences(sched: Schedule, after: datetime, n: int = 5,
                 inclusive: bool = False,
-                end: datetime | None = None) -> Result:
+                end: datetime | None = None,
+                raise_if_empty: bool = True) -> Result:
     """Next `n` occurrences strictly after `after` (or >= if inclusive).
 
     Count semantics: with `starting`, the count runs from the first
@@ -253,9 +259,29 @@ def occurrences(sched: Schedule, after: datetime, n: int = 5,
     horizon = after.astimezone(sched.tz).date() + timedelta(
         days=366 * HORIZON_YEARS)
 
+    stop = horizon
+    if sched.until_date is not None:
+        stop = min(stop, sched.until_date)
+    if end is not None:
+        # A candidate local date a few days past `end` can still resolve
+        # to an instant <= end only via a negative offset; 3 days is
+        # generous (max offset magnitude is under a day).
+        stop = min(stop, end.astimezone(sched.tz).date()
+                   + timedelta(days=3))
+
+    def finish() -> Result:
+        if raise_if_empty and not result.occurrences:
+            raise NoOccurrence(
+                f"no occurrence of '{sched.describe()}' after "
+                f"{after.isoformat()} within {HORIZON_YEARS} years"
+                + (" (sequence ended: count/until exhausted)"
+                   if result.ended else ""))
+        return result
+
     produced = 0        # instants produced by the sequence (for count)
     seen_candidates = 0
-    for d in _candidate_dates(sched, lower):
+    last_produced_utc = None
+    for d in _candidate_dates(sched, lower, stop):
         seen_candidates += 1
         if seen_candidates > MAX_CANDIDATES or d > horizon:
             break
@@ -271,31 +297,32 @@ def occurrences(sched: Schedule, after: datetime, n: int = 5,
             continue
         for instant in instants:
             instant_utc = instant.astimezone(UTC)
+            if instant_utc == last_produced_utc:
+                # Two scheduled dates collapsed onto one instant (a
+                # whole skipped day, Pacific/Apia 2011-12-30, shifted
+                # onto the next day's occurrence). One instant is one
+                # occurrence; it does not consume the count twice.
+                continue
+            last_produced_utc = instant_utc
             if sched.until_dt is not None and instant_utc > sched.until_dt:
                 result.ended = True
-                return result
+                return finish()
             is_after = instant_utc > after_utc or (
                 inclusive and instant_utc == after_utc)
             if counting_from_start or is_after:
                 produced += 1
                 if sched.count is not None and produced > sched.count:
                     result.ended = True
-                    return result
+                    return finish()
             if not is_after:
                 continue
             if end_utc is not None and instant_utc > end_utc:
-                return result
+                return finish()
             result.occurrences.append(
                 Occurrence(instant, d, _why(sched, d, instant, note)))
             if len(result.occurrences) >= n:
-                return result
+                return finish()
     if sched.count is not None or sched.until_date is not None \
             or sched.until_dt is not None:
         result.ended = True
-    if not result.occurrences:
-        raise NoOccurrence(
-            f"no occurrence of '{sched.describe()}' after "
-            f"{after.isoformat()} within {HORIZON_YEARS} years"
-            + (" (sequence ended: count/until exhausted)"
-               if result.ended else ""))
-    return result
+    return finish()

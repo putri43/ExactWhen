@@ -90,7 +90,8 @@ def main(argv=None) -> int:
                                         inclusive=args.inclusive)
             engine = occurrences(sched, after, n=100_000,
                                  inclusive=args.inclusive,
-                                 end=end).occurrences
+                                 end=end,
+                                 raise_if_empty=False).occurrences
         except (OracleTooLarge, NoOccurrence) as exc:
             print(f"verify: cannot run: {exc}", file=sys.stderr)
             return 2
