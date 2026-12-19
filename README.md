@@ -166,7 +166,7 @@ oracle property tests scanning minutes):
 python3 -m unittest discover -s tests
 ```
 
-54 tests covering, by name:
+56 tests covering, by name:
 
 - **Grammar**: weekday/weekend, weekday lists both spellings, am/pm
   (including 12am/12pm), seconds, strict-after vs inclusive, ordinal

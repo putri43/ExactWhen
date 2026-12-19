@@ -59,8 +59,20 @@ class ParseError(ValueError):
     def render(self, source: str) -> str:
         lines = [f"error at character {self.position + 1}: {self.message}"]
         if source:
-            lines.append(f"  {source}")
-            lines.append("  " + " " * self.position + "^")
+            # Show a bounded window around the error, never the whole
+            # hostile input: a 100k-character expression must not echo
+            # 100k characters back, and control characters (newlines,
+            # ANSI escapes) must not reach the terminal raw.
+            start = max(0, min(self.position - 30, len(source) - 70))
+            end = min(len(source), start + 70)
+            window = "".join(
+                ch if ch.isprintable() else "·"
+                for ch in source[start:end])
+            prefix = "…" if start > 0 else ""
+            suffix = "…" if end < len(source) else ""
+            lines.append(f"  {prefix}{window}{suffix}")
+            caret = len(prefix) + max(0, min(self.position, end) - start)
+            lines.append("  " + " " * caret + "^")
         if self.hint:
             lines.append(f"hint: {self.hint}")
         return "\n".join(lines)

@@ -496,6 +496,17 @@ class Cli(unittest.TestCase):
         self.assertEqual(proc.returncode, 2)
         self.assertIn("error at character", proc.stderr)
 
+    def test_cli_huge_input_error_is_bounded(self):
+        proc = self.run_cli("x" * 100000)
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("the limit is 500", proc.stderr)
+        self.assertLess(len(proc.stderr), 500)
+
+    def test_cli_control_characters_not_echoed_raw(self):
+        proc = self.run_cli("daily\x1b[31m at 09:00 UTC")
+        self.assertEqual(proc.returncode, 2)
+        self.assertNotIn("\x1b", proc.stderr)
+
     def test_cli_no_occurrence_exit_3(self):
         proc = self.run_cli("daily at 09:00 UTC starting 2026-01-01 "
                             "for 1 times",
